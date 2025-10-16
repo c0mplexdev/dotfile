@@ -12,7 +12,7 @@
     {
       "name": "Tmux",
       "id": "tmux",
-      "repo_path": "dotfiles/tmux/.tmux.conf",
+      "repo_path": "dotfiles/tmux/tmux.conf",
       "system_path": {
         "macos": "$HOME/.tmux.conf",
         "linux": "$HOME/.tmux.conf"
