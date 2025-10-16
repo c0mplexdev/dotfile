@@ -1,0 +1,22 @@
+{
+  "dotfiles": [
+    {
+      "name": "Neovim",
+      "id": "neovim",
+      "repo_path": "dotfiles/nvim",
+      "system_path": {
+        "macos": "$HOME/.config/nvim",
+        "linux": "$HOME/.config/nvim"
+      }
+    },
+    {
+      "name": "Tmux",
+      "id": "tmux",
+      "repo_path": "dotfiles/tmux/.tmux.conf",
+      "system_path": {
+        "macos": "$HOME/.tmux.conf",
+        "linux": "$HOME/.tmux.conf"
+      }
+    }
+  ]
+}
