@@ -55,3 +55,4 @@ Edit `config.json` and add a new entry:
     └── nvim/           # Neovim config
 ```
  
+ 
