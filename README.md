@@ -54,3 +54,4 @@ Edit `config.json` and add a new entry:
 └── dotfiles/           # Dotfile configurations
     └── nvim/           # Neovim config
 ```
+ 
