@@ -1,5 +1,6 @@
 local actions = require("telescope.actions")
 local action_state = require("telescope.actions.state")
+local ok_lga, lga_actions = pcall(require, "telescope-live-grep-args.actions")
 
 local function open_multi_or_default(prompt_bufnr)
   local picker = action_state.get_current_picker(prompt_bufnr)
@@ -46,5 +47,17 @@ return {
       },
     },
   },
-}
 
+  extensions_list = { "themes", "terms", "live_grep_args" },
+
+  extensions = {
+    live_grep_args = {
+      auto_quoting = true,
+      mappings = {
+        i = ok_lga and {
+          ["<C-k>"] = lga_actions.quote_prompt { postfix = " --iglob " },
+        } or nil,
+      },
+    },
+  },
+}
