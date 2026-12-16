@@ -4,6 +4,9 @@ return {
     opts = function(_, opts)
       opts.view = opts.view or {}
       opts.view.width = { min = 30, max = -1, padding = 1 }
+      -- hide dotfiles and gitignored files (e.g. .env) by default; <leader>H toggles
+      opts.filters = vim.tbl_extend("force", opts.filters or {}, { dotfiles = true })
+      opts.git = vim.tbl_extend("force", opts.git or {}, { ignore = true })
     end,
   },
 
