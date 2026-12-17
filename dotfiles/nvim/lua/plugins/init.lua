@@ -1,6 +1,9 @@
 return {
   {
     "nvim-tree/nvim-tree.lua",
+    -- load at startup so `nvim <dir>` and opening a folder show the tree
+    -- (NvChad only loads it on :NvimTreeToggle)
+    lazy = false,
     opts = function(_, opts)
       opts.view = opts.view or {}
       opts.view.width = { min = 30, max = -1, padding = 1 }
