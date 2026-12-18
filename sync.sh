@@ -1,246 +1,65 @@
 #!/usr/bin/env bash
+# Link this repo's dotfiles into place (from config.json), so the system and the
+# repo are the same files: edit, then commit; `git pull` updates the machine.
+#
+#   ./sync.sh              link everything in config.json
+#   ./sync.sh neovim tmux  link only these ids
+#
+# Anything already at a target (that isn't the right link) is moved to
+# <target>.backup.<date> first. Safe to re-run.
 
-set -e
+set -euo pipefail
 
-# Get the script directory (repo root)
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$REPO_DIR/config.json"
 
-# Color codes for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; NC='\033[0m'
+ok()   { echo -e "${GREEN}✓${NC} $1"; }
+err()  { echo -e "${RED}✗${NC} $1" >&2; }
+info() { echo -e "${YELLOW}→${NC} $1"; }
 
-# Function to print colored messages
-print_success() {
-    echo -e "${GREEN}✓${NC} $1"
+command -v jq >/dev/null || { err "jq is required (macOS: brew install jq; Linux: dnf/apt install jq)"; exit 1; }
+[ -f "$CONFIG_FILE" ] || { err "Config file not found: $CONFIG_FILE"; exit 1; }
+
+case "$(uname -s)" in
+  Darwin*) OS=macos ;;
+  Linux*)  OS=linux ;;
+  *) err "Unsupported OS: $(uname -s)"; exit 1 ;;
+esac
+
+link_one() {
+  local id=$1 entry name repo_path system_path backup
+  entry=$(jq -c --arg id "$id" '.dotfiles[] | select(.id == $id)' "$CONFIG_FILE")
+  [ -n "$entry" ] || { err "No dotfile with id '$id' in config.json"; return 1; }
+  name=$(jq -r .name <<<"$entry")
+  repo_path="$REPO_DIR/$(jq -r .repo_path <<<"$entry")"
+  system_path=$(jq -r --arg os "$OS" '.system_path[$os] // empty' <<<"$entry")
+  [ -n "$system_path" ] || { info "$name: nothing for $OS, skipped"; return 0; }
+  system_path=$(eval echo "$system_path")
+
+  [ -e "$repo_path" ] || { err "$name: not in repo: $repo_path"; return 1; }
+
+  if [ -L "$system_path" ] && [ "$(readlink "$system_path")" = "$repo_path" ]; then
+    ok "$name: already linked ($system_path)"
+    return 0
+  fi
+  if [ -e "$system_path" ] || [ -L "$system_path" ]; then
+    backup="$system_path.backup.$(date +%Y%m%d_%H%M%S)"
+    info "$name: moving existing $system_path to $backup"
+    mv "$system_path" "$backup"
+  fi
+  mkdir -p "$(dirname "$system_path")"
+  ln -s "$repo_path" "$system_path"
+  ok "$name: $system_path -> $repo_path"
 }
 
-print_error() {
-    echo -e "${RED}✗${NC} $1"
-}
+if [ $# -gt 0 ]; then
+  ids=("$@")
+else
+  ids=()
+  while IFS= read -r id; do ids+=("$id"); done < <(jq -r '.dotfiles[].id' "$CONFIG_FILE")
+fi
 
-print_info() {
-    echo -e "${YELLOW}→${NC} $1"
-}
-
-# Check if jq is installed
-check_dependencies() {
-    if ! command -v jq &> /dev/null; then
-        print_error "jq is required but not installed. Please install it first."
-        print_info "macOS: brew install jq"
-        print_info "Linux: sudo apt-get install jq or sudo yum install jq"
-        exit 1
-    fi
-
-    if [ ! -f "$CONFIG_FILE" ]; then
-        print_error "Config file not found: $CONFIG_FILE"
-        exit 1
-    fi
-}
-
-# Detect OS
-detect_os() {
-    case "$(uname -s)" in
-        Darwin*)
-            echo "macos"
-            ;;
-        Linux*)
-            echo "linux"
-            ;;
-        *)
-            echo "unknown"
-            ;;
-    esac
-}
-
-# Get dotfile by ID
-get_dotfile_by_id() {
-    local id=$1
-    jq -r ".dotfiles[] | select(.id == \"$id\")" "$CONFIG_FILE"
-}
-
-# Get dotfile by index
-get_dotfile_by_index() {
-    local index=$1
-    jq -r ".dotfiles[$index]" "$CONFIG_FILE"
-}
-
-# Get total number of dotfiles
-get_dotfile_count() {
-    jq -r '.dotfiles | length' "$CONFIG_FILE"
-}
-
-# Get system path for dotfile
-get_system_path() {
-    local dotfile_json=$1
-    local os=$2
-    local path=$(echo "$dotfile_json" | jq -r ".system_path.$os")
-    eval echo "$path"
-}
-
-# Get repo path for dotfile
-get_repo_path() {
-    local dotfile_json=$1
-    local path=$(echo "$dotfile_json" | jq -r ".repo_path")
-    echo "$REPO_DIR/$path"
-}
-
-# Copy from repo to system
-install_config() {
-    local dotfile_json=$1
-    local os=$2
-    local name=$(echo "$dotfile_json" | jq -r '.name')
-    local system_path=$(get_system_path "$dotfile_json" "$os")
-    local repo_path=$(get_repo_path "$dotfile_json")
-
-    print_info "Installing $name configuration..."
-
-    if [ ! -e "$repo_path" ]; then
-        print_error "Configuration not found in repo: $repo_path"
-        return 1
-    fi
-
-    # Backup existing config if it exists
-    if [ -e "$system_path" ]; then
-        local backup_path="${system_path}.backup.$(date +%Y%m%d_%H%M%S)"
-        print_info "Backing up existing config to: $backup_path"
-        mv "$system_path" "$backup_path"
-    fi
-
-    # Create parent directory if needed
-    local parent_dir=$(dirname "$system_path")
-    mkdir -p "$parent_dir"
-
-    # Copy configuration
-    if [ -d "$repo_path" ]; then
-        cp -r "$repo_path" "$system_path"
-    else
-        cp "$repo_path" "$system_path"
-    fi
-
-    print_success "$name configuration installed to: $system_path"
-}
-
-# Copy from system to repo
-update_config() {
-    local dotfile_json=$1
-    local os=$2
-    local name=$(echo "$dotfile_json" | jq -r '.name')
-    local system_path=$(get_system_path "$dotfile_json" "$os")
-    local repo_path=$(get_repo_path "$dotfile_json")
-
-    print_info "Updating $name configuration in repo..."
-
-    if [ ! -e "$system_path" ]; then
-        print_error "Configuration not found on system: $system_path"
-        return 1
-    fi
-
-    # Create parent directory in repo if needed
-    local parent_dir=$(dirname "$repo_path")
-    mkdir -p "$parent_dir"
-
-    # Remove old config in repo
-    if [ -e "$repo_path" ]; then
-        rm -rf "$repo_path"
-    fi
-
-    # Copy configuration to repo
-    if [ -d "$system_path" ]; then
-        cp -r "$system_path" "$repo_path"
-    else
-        cp "$system_path" "$repo_path"
-    fi
-
-    print_success "$name configuration updated in repo: $repo_path"
-    print_info "Don't forget to commit and push the changes!"
-}
-
-# Main menu
-main() {
-    check_dependencies
-
-    echo "======================================"
-    echo "  Dotfiles Sync Manager"
-    echo "======================================"
-    echo
-
-    # Step 1: OS Selection
-    echo "Select your operating system:"
-    echo "1) macOS"
-    echo "2) Linux"
-    echo "3) Auto-detect"
-    echo
-    read -p "Enter your choice [1-3]: " os_choice
-
-    case $os_choice in
-        1)
-            OS="macos"
-            ;;
-        2)
-            OS="linux"
-            ;;
-        3)
-            OS=$(detect_os)
-            if [ "$OS" = "unknown" ]; then
-                print_error "Could not detect OS"
-                exit 1
-            fi
-            print_info "Detected OS: $OS"
-            ;;
-        *)
-            print_error "Invalid choice"
-            exit 1
-            ;;
-    esac
-
-    echo
-
-    # Step 2: Application Selection - dynamically load from config
-    echo "Select configuration to manage:"
-
-    local count=$(get_dotfile_count)
-    for ((i=0; i<count; i++)); do
-        local dotfile=$(get_dotfile_by_index $i)
-        local name=$(echo "$dotfile" | jq -r '.name')
-        echo "$((i+1))) $name"
-    done
-    echo
-    read -p "Enter your choice [1-$count]: " app_choice
-
-    if [[ ! "$app_choice" =~ ^[0-9]+$ ]] || [ "$app_choice" -lt 1 ] || [ "$app_choice" -gt "$count" ]; then
-        print_error "Invalid choice"
-        exit 1
-    fi
-
-    SELECTED_DOTFILE=$(get_dotfile_by_index $((app_choice-1)))
-
-    echo
-
-    # Step 3: Action Selection
-    echo "Select action:"
-    echo "1) Install (Copy from repo to system)"
-    echo "2) Update (Copy from system to repo)"
-    echo
-    read -p "Enter your choice [1-2]: " action_choice
-
-    echo
-
-    case $action_choice in
-        1)
-            install_config "$SELECTED_DOTFILE" "$OS"
-            ;;
-        2)
-            update_config "$SELECTED_DOTFILE" "$OS"
-            ;;
-        *)
-            print_error "Invalid choice"
-            exit 1
-            ;;
-    esac
-}
-
-# Run main function
-main
+rc=0
+for id in "${ids[@]}"; do link_one "$id" || rc=1; done
+exit $rc

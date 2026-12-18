@@ -1,28 +1,30 @@
 # Dotfiles
 
-A cross-platform dotfiles manager for syncing configuration files across macOS and Linux.
+Cross-platform (macOS and Linux) dotfiles, linked into place so the repo and
+the machine are the same files.
 
 ## Prerequisites
 
 - `jq` - JSON processor
   - **macOS**: `brew install jq`
-  - **Linux**: `sudo apt-get install jq` or `sudo yum install jq`
+  - **Linux**: `sudo apt-get install jq` or `sudo dnf install jq`
 
-## Usage
-
-Run the sync script:
+## Setup on a new machine
 
 ```bash
-./sync.sh
+git clone <this repo> ~/.dotfiles
+~/.dotfiles/sync.sh            # link everything in config.json
+~/.dotfiles/sync.sh neovim     # or only some ids
 ```
 
-Follow the interactive prompts:
+Each config's place on the system (e.g. `~/.config/nvim`) becomes a link into
+the repo. Anything already there is moved to `<path>.backup.<date>` first.
+Re-running is safe: links that are already right are left alone.
 
-1. **Select OS**: Choose macOS, Linux, or auto-detect
-2. **Select dotfile**: Choose which configuration to manage
-3. **Select action**:
-   - **Install**: Copy from repo → system
-   - **Update**: Copy from system → repo
+## Day to day
+
+- **Change a config**: edit it as normal (it's the repo file), then commit and push.
+- **Get changes from another machine**: `git pull` in the repo.
 
 ## Supported Dotfiles
 
@@ -37,7 +39,7 @@ Edit `config.json` and add a new entry:
 {
   "name": "Zsh",
   "id": "zsh",
-  "repo_path": "zsh/.zshrc",
+  "repo_path": "dotfiles/zsh/.zshrc",
   "system_path": {
     "macos": "$HOME/.zshrc",
     "linux": "$HOME/.zshrc"
@@ -49,10 +51,9 @@ Edit `config.json` and add a new entry:
 
 ```
 .
-├── config.json         # Sync configuration
-├── sync.sh             # Sync script
+├── config.json         # What to link where
+├── sync.sh             # Links the dotfiles into place
 └── dotfiles/           # Dotfile configurations
-    └── nvim/           # Neovim config
+    ├── nvim/           # Neovim config
+    └── tmux/           # Tmux config
 ```
- 
- 
